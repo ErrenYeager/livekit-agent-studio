@@ -14,8 +14,11 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://livekit:livekit@localhost:5432/livekit_ui"
     embedding_dim: int = 1536
+    rag_embedding_provider: str = "auto"  # "auto" | "openai" | "openrouter"
+    rag_embedding_model: str = ""
 
     openai_api_key: str = ""
+    openrouter_api_key: str = ""
     google_api_key: str = ""
     deepgram_api_key: str = ""
     anthropic_api_key: str = ""

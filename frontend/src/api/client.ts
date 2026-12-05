@@ -105,9 +105,97 @@ export async function createAgent(payload: AgentPayload): Promise<Agent> {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error(`Failed to create agent: ${res.status}`);
+    throw new Error(await parseErrorDetail(res, `Failed to create agent: ${res.status}`));
   }
   return res.json() as Promise<Agent>;
+}
+
+export async function updateAgent(
+  agentId: string,
+  payload: Partial<AgentPayload>,
+): Promise<Agent> {
+  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, `Failed to update agent: ${res.status}`));
+  }
+  return res.json() as Promise<Agent>;
+}
+
+export async function deleteAgent(agentId: string): Promise<void> {
+  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, `Failed to delete agent: ${res.status}`));
+  }
+}
+
+// --- RAG Knowledge Documents ---
+
+export interface KnowledgeDocument {
+  id: string;
+  agent_id: string;
+  filename: string;
+  mime_type: string;
+  file_size: number;
+  status: 'pending' | 'indexing' | 'ready' | 'failed';
+  chunk_count: number;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface RagChunkResult {
+  document_id: string;
+  filename: string;
+  chunk_index: number;
+  content: string;
+  score: number;
+}
+
+export async function fetchDocuments(agentId: string): Promise<KnowledgeDocument[]> {
+  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/documents`);
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<KnowledgeDocument[]>;
+}
+
+export async function uploadDocument(
+  agentId: string,
+  file: File,
+): Promise<KnowledgeDocument> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/documents`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<KnowledgeDocument>;
+}
+
+export async function deleteDocument(agentId: string, docId: string): Promise<void> {
+  const res = await fetch(
+    `/api/agents/${encodeURIComponent(agentId)}/documents/${encodeURIComponent(docId)}`,
+    { method: 'DELETE' },
+  );
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+}
+
+export async function queryAgentRag(
+  agentId: string,
+  query: string,
+  topK = 4,
+): Promise<RagChunkResult[]> {
+  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/rag/query`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, top_k: topK }),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<RagChunkResult[]>;
 }
 
 // --- SIP Inbound Trunks ---

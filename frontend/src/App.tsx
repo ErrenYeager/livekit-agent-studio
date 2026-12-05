@@ -6,12 +6,15 @@ import {
   type ModelCatalog,
 } from './api/client';
 import { Sidebar, type NavTab } from './components/Sidebar';
+import { AgentsPage } from './pages/AgentsPage';
 import { DispatchRulesPage } from './pages/DispatchRulesPage';
 import { InboundTrunksPage } from './pages/InboundTrunksPage';
+import { KnowledgeBasePage } from './pages/KnowledgeBasePage';
 import { OverviewPage } from './pages/OverviewPage';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [knowledgeAgentId, setKnowledgeAgentId] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,11 +59,20 @@ export function App() {
           <InboundTrunksPage />
         ) : activeTab === 'dispatch' ? (
           <DispatchRulesPage />
+        ) : activeTab === 'agents' ? (
+          <AgentsPage
+            onOpenKnowledge={(agentId) => {
+              setKnowledgeAgentId(agentId);
+              setActiveTab('knowledge');
+            }}
+          />
+        ) : activeTab === 'knowledge' ? (
+          <KnowledgeBasePage initialAgentId={knowledgeAgentId} />
         ) : (
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center">
             <h2 className="text-lg font-medium text-zinc-200 capitalize">{activeTab}</h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Scheduled in Phases 4–6 (Agent Builder, RAG Knowledge Base, and Live Call Monitor).
+              Scheduled in Phase 6 (Browser Test Sandbox & Live Call Monitor).
             </p>
           </div>
         )}

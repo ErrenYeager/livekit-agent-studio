@@ -2,6 +2,7 @@ from app.config import get_settings
 
 PROVIDER_ENV_MAP = {
     "openai": "openai_api_key",
+    "openrouter": "openrouter_api_key",
     "google": "google_api_key",
     "deepgram": "deepgram_api_key",
     "anthropic": "anthropic_api_key",
@@ -57,6 +58,16 @@ def get_model_catalog(db_configured_providers: set[str] | None = None) -> dict:
                 ],
             },
             {
+                "provider": "openrouter",
+                "label": "OpenRouter",
+                "configured": is_ready("openrouter"),
+                "models": [
+                    {"id": "openai/gpt-4o-mini", "label": "OpenAI GPT-4o Mini (via OpenRouter)"},
+                    {"id": "anthropic/claude-sonnet-4.5", "label": "Claude Sonnet 4.5 (via OpenRouter)"},
+                    {"id": "google/gemini-2.5-flash", "label": "Gemini 2.5 Flash (via OpenRouter)"},
+                ],
+            },
+            {
                 "provider": "custom_openai",
                 "label": "Local / OpenAI-Compatible (Faster-Whisper / Speaches)",
                 "configured": True,
@@ -102,6 +113,16 @@ def get_model_catalog(db_configured_providers: set[str] | None = None) -> dict:
                 "models": [
                     {"id": "llama-3.3-70b-versatile", "label": "Llama 3.3 70B"},
                     {"id": "llama-3.1-8b-instant", "label": "Llama 3.1 8B Instant"},
+                ],
+            },
+            {
+                "provider": "openrouter",
+                "label": "OpenRouter",
+                "configured": is_ready("openrouter"),
+                "models": [
+                    {"id": "openai/gpt-4o-mini", "label": "OpenAI GPT-4o Mini (via OpenRouter)"},
+                    {"id": "anthropic/claude-sonnet-4.5", "label": "Claude Sonnet 4.5 (via OpenRouter)"},
+                    {"id": "google/gemini-2.5-flash", "label": "Gemini 2.5 Flash (via OpenRouter)"},
                 ],
             },
             {
@@ -155,6 +176,16 @@ def get_model_catalog(db_configured_providers: set[str] | None = None) -> dict:
                 "voices": [
                     {"id": "21m00Tcm4TlvDq8ikWAM", "label": "Rachel"},
                     {"id": "EXAVITQu4vr4xnSDxMaL", "label": "Sarah"},
+                ],
+            },
+            {
+                "provider": "openrouter",
+                "label": "OpenRouter",
+                "configured": is_ready("openrouter"),
+                "models": [
+                    {"id": "openai/gpt-4o-mini", "label": "OpenAI GPT-4o Mini (via OpenRouter)"},
+                    {"id": "anthropic/claude-sonnet-4.5", "label": "Claude Sonnet 4.5 (via OpenRouter)"},
+                    {"id": "google/gemini-2.5-flash", "label": "Gemini 2.5 Flash (via OpenRouter)"},
                 ],
             },
             {
