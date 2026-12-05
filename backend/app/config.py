@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     livekit_api_secret: str = ""
 
     database_url: str = "postgresql+asyncpg://livekit:livekit@localhost:5432/livekit_ui"
+    embedding_dim: int = 1536
+
+    openai_api_key: str = ""
+    google_api_key: str = ""
+    deepgram_api_key: str = ""
+    anthropic_api_key: str = ""
+    cartesia_api_key: str = ""
+    elevenlabs_api_key: str = ""
+    groq_api_key: str = ""
 
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

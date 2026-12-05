@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchHealth, type HealthResponse } from './api/client';
+import {
+  fetchHealth,
+  fetchModelCatalog,
+  type HealthResponse,
+  type ModelCatalog,
+} from './api/client';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { OverviewPage } from './pages/OverviewPage';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHealth = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchHealth();
-      setHealth(data);
+      const [healthData, catalogData] = await Promise.all([
+        fetchHealth(),
+        fetchModelCatalog().catch(() => null),
+      ]);
+      setHealth(healthData);
+      setCatalog(catalogData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -23,8 +33,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void loadHealth();
-  }, [loadHealth]);
+    void loadOverview();
+  }, [loadOverview]);
 
   const isHealthy = health ? health.status === 'ok' : error ? false : null;
 
@@ -35,16 +45,17 @@ export function App() {
         {activeTab === 'overview' ? (
           <OverviewPage
             health={health}
+            catalog={catalog}
             loading={loading}
             error={error}
-            onRefresh={() => void loadHealth()}
+            onRefresh={() => void loadOverview()}
           />
         ) : (
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center">
             <h2 className="text-lg font-medium text-zinc-200 capitalize">{activeTab}</h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Scheduled in upcoming phases. Phase 1 establishes LiveKit Server, SIP, and DB
-              connectivity.
+              Scheduled in upcoming phases. Phase 2 adds database schemas, agent models, and
+              provider catalogs.
             </p>
           </div>
         )}

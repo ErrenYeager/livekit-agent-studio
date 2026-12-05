@@ -1,14 +1,45 @@
-import { CheckCircle2, Database, PhoneCall, RefreshCw, Server, XCircle } from 'lucide-react';
-import type { HealthResponse } from '../api/client';
+import { CheckCircle2, Cpu, Database, PhoneCall, RefreshCw, Server, XCircle } from 'lucide-react';
+import type { CatalogProvider, HealthResponse, ModelCatalog } from '../api/client';
 
 interface OverviewPageProps {
   health: HealthResponse | null;
+  catalog: ModelCatalog | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
 }
 
-export function OverviewPage({ health, loading, error, onRefresh }: OverviewPageProps) {
+function CatalogSection({ title, providers }: { title: string; providers: CatalogProvider[] }) {
+  return (
+    <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
+      <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{title}</div>
+      <div className="mt-3 space-y-2">
+        {providers.map((p) => (
+          <div key={p.provider} className="flex items-center justify-between text-xs">
+            <span className="text-zinc-200">{p.label}</span>
+            <span
+              className={`rounded-full px-2 py-0.5 font-medium ${
+                p.configured
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-zinc-800 text-zinc-400'
+              }`}
+            >
+              {p.configured ? 'Configured' : 'Key missing'}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function OverviewPage({
+  health,
+  catalog,
+  loading,
+  error,
+  onRefresh,
+}: OverviewPageProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -17,7 +48,7 @@ export function OverviewPage({ health, loading, error, onRefresh }: OverviewPage
             Infrastructure Overview
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Connectivity status for your local LiveKit Server, SIP bridge, and RAG vector store.
+            Connectivity status for your local LiveKit Server, SIP bridge, RAG vector store, and model providers.
           </p>
         </div>
         <button
@@ -136,6 +167,22 @@ export function OverviewPage({ health, loading, error, onRefresh }: OverviewPage
           )}
         </div>
       </div>
+
+      {/* Model Catalog Readiness */}
+      {catalog && (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+          <div className="flex items-center gap-2 text-sm font-medium text-zinc-200">
+            <Cpu className="h-4 w-4 text-cyan-400" />
+            Model Providers (Pipeline & STS)
+          </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <CatalogSection title="STT" providers={catalog.stt} />
+            <CatalogSection title="LLM" providers={catalog.llm} />
+            <CatalogSection title="TTS" providers={catalog.tts} />
+            <CatalogSection title="STS (Realtime)" providers={catalog.sts} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
