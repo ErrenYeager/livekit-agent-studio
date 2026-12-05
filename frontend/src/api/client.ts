@@ -109,3 +109,162 @@ export async function createAgent(payload: AgentPayload): Promise<Agent> {
   }
   return res.json() as Promise<Agent>;
 }
+
+// --- SIP Inbound Trunks ---
+
+export interface InboundTrunk {
+  sip_trunk_id: string;
+  name?: string;
+  numbers?: string[];
+  allowed_numbers?: string[];
+  allowed_addresses?: string[];
+  auth_username?: string;
+  has_auth_password?: boolean;
+  krisp_enabled?: boolean;
+  headers_to_attributes?: Record<string, string>;
+  metadata?: string;
+}
+
+export interface InboundTrunkPayload {
+  name: string;
+  numbers: string[];
+  allowed_numbers: string[];
+  allowed_addresses: string[];
+  auth_username: string;
+  auth_password: string;
+  krisp_enabled: boolean;
+  headers_to_attributes?: Record<string, string>;
+  metadata?: string;
+  raw_json?: Record<string, unknown> | null;
+}
+
+async function parseErrorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: string };
+    return body.detail || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function fetchInboundTrunks(): Promise<InboundTrunk[]> {
+  const res = await fetch('/api/sip/inbound-trunks');
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<InboundTrunk[]>;
+}
+
+export async function createInboundTrunk(payload: InboundTrunkPayload): Promise<InboundTrunk> {
+  const res = await fetch('/api/sip/inbound-trunks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<InboundTrunk>;
+}
+
+export async function updateInboundTrunk(
+  trunkId: string,
+  payload: InboundTrunkPayload,
+): Promise<InboundTrunk> {
+  const res = await fetch(`/api/sip/inbound-trunks/${encodeURIComponent(trunkId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<InboundTrunk>;
+}
+
+export async function deleteInboundTrunk(trunkId: string): Promise<void> {
+  const res = await fetch(`/api/sip/inbound-trunks/${encodeURIComponent(trunkId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+}
+
+// --- SIP Dispatch Rules ---
+
+export interface DispatchRule {
+  sip_dispatch_rule_id: string;
+  name?: string;
+  trunk_ids?: string[];
+  hide_phone_number?: boolean;
+  inbound_numbers?: string[];
+  extracted_agent_id?: string | null;
+  rule?: {
+    dispatch_rule_individual?: {
+      room_prefix?: string;
+      pin?: string;
+      no_randomness?: boolean;
+    };
+    dispatch_rule_callee?: {
+      room_prefix?: string;
+      pin?: string;
+      randomize?: boolean;
+    };
+    dispatch_rule_direct?: {
+      room_name?: string;
+      pin?: string;
+    };
+  };
+  room_config?: {
+    agents?: {
+      agent_name?: string;
+      metadata?: string;
+    }[];
+  };
+}
+
+export interface DispatchRulePayload {
+  name: string;
+  trunk_ids: string[];
+  rule_type: 'individual' | 'callee' | 'direct';
+  room_prefix: string;
+  room_name: string;
+  pin: string;
+  no_randomness: boolean;
+  randomize: boolean;
+  hide_phone_number: boolean;
+  inbound_numbers: string[];
+  agent_id: string | null;
+  agent_name: string;
+  agent_metadata: string;
+  raw_json?: Record<string, unknown> | null;
+}
+
+export async function fetchDispatchRules(): Promise<DispatchRule[]> {
+  const res = await fetch('/api/sip/dispatch-rules');
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<DispatchRule[]>;
+}
+
+export async function createDispatchRule(payload: DispatchRulePayload): Promise<DispatchRule> {
+  const res = await fetch('/api/sip/dispatch-rules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<DispatchRule>;
+}
+
+export async function updateDispatchRule(
+  ruleId: string,
+  payload: DispatchRulePayload,
+): Promise<DispatchRule> {
+  const res = await fetch(`/api/sip/dispatch-rules/${encodeURIComponent(ruleId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<DispatchRule>;
+}
+
+export async function deleteDispatchRule(ruleId: string): Promise<void> {
+  const res = await fetch(`/api/sip/dispatch-rules/${encodeURIComponent(ruleId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+}

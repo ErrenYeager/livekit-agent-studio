@@ -8,9 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db.init_db import init_db
 from app.routers.agents import router as agents_router
+from app.routers.dispatch_rules import router as dispatch_rules_router
 from app.routers.health import router as health_router
 from app.routers.models import router as models_router
 from app.routers.providers import router as providers_router
+from app.routers.sip_trunks import router as sip_trunks_router
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -44,3 +46,5 @@ app.include_router(health_router)
 app.include_router(models_router)
 app.include_router(agents_router)
 app.include_router(providers_router)
+app.include_router(sip_trunks_router)
+app.include_router(dispatch_rules_router)

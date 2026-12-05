@@ -6,6 +6,8 @@ import {
   type ModelCatalog,
 } from './api/client';
 import { Sidebar, type NavTab } from './components/Sidebar';
+import { DispatchRulesPage } from './pages/DispatchRulesPage';
+import { InboundTrunksPage } from './pages/InboundTrunksPage';
 import { OverviewPage } from './pages/OverviewPage';
 
 export function App() {
@@ -50,12 +52,15 @@ export function App() {
             error={error}
             onRefresh={() => void loadOverview()}
           />
+        ) : activeTab === 'trunks' ? (
+          <InboundTrunksPage />
+        ) : activeTab === 'dispatch' ? (
+          <DispatchRulesPage />
         ) : (
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center">
             <h2 className="text-lg font-medium text-zinc-200 capitalize">{activeTab}</h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Scheduled in upcoming phases. Phase 2 adds database schemas, agent models, and
-              provider catalogs.
+              Scheduled in Phases 4–6 (Agent Builder, RAG Knowledge Base, and Live Call Monitor).
             </p>
           </div>
         )}
