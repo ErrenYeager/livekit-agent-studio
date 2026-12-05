@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Agent
+from app.db.models import Agent, ProviderConfig
 from app.db.session import get_db
 from app.schemas.agent import AgentCreate, AgentRead, AgentUpdate
 
@@ -35,6 +35,35 @@ async def get_agent(agent_id: UUID, db: AsyncSession = Depends(get_db)) -> Agent
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
     return agent
+
+
+@router.get("/{agent_id}/runtime")
+async def get_agent_runtime_config(
+    agent_id: UUID, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Return agent config and enabled provider overrides for the agent worker."""
+    agent = await db.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    provider_rows = (
+        await db.execute(
+            select(ProviderConfig).where(ProviderConfig.is_enabled.is_(True))
+        )
+    ).scalars().all()
+    providers = {
+        row.provider: {
+            "base_url": row.base_url,
+            "api_key": row.api_key,
+            "extra_config": row.extra_config,
+        }
+        for row in provider_rows
+    }
+
+    return {
+        "agent": AgentRead.model_validate(agent).model_dump(mode="json"),
+        "providers": providers,
+    }
 
 
 @router.patch("/{agent_id}", response_model=AgentRead)

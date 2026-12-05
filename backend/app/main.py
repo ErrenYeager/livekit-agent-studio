@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db.init_db import init_db
 from app.routers.agents import router as agents_router
+from app.routers.calls import router as calls_router
 from app.routers.dispatch_rules import router as dispatch_rules_router
 from app.routers.documents import router as documents_router
 from app.routers.health import router as health_router
@@ -46,6 +47,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(models_router)
 app.include_router(agents_router)
+app.include_router(calls_router)
 app.include_router(documents_router)
 app.include_router(providers_router)
 app.include_router(sip_trunks_router)
