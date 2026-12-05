@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, FileText, Plus, Save, Trash2 } from 'lucide-react';
+import { Bot, FileText, PhoneCall, Plus, Save, Trash2 } from 'lucide-react';
 import {
   createAgent,
+  createAgentTestToken,
   deleteAgent,
   fetchAgents,
   fetchModelCatalog,
@@ -11,7 +12,9 @@ import {
   type CatalogProvider,
   type ModelCatalog,
   type PipelineMode,
+  type TestTokenResponse,
 } from '../api/client';
+import { TestCallModal } from '../components/TestCallModal';
 
 interface AgentsPageProps {
   onOpenKnowledge: (agentId: string) => void;
@@ -56,6 +59,8 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingCall, setTestingCall] = useState(false);
+  const [testSession, setTestSession] = useState<TestTokenResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -138,6 +143,20 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete agent');
+    }
+  };
+
+  const handleTestInBrowser = async () => {
+    if (!selectedId) return;
+    setTestingCall(true);
+    setError(null);
+    try {
+      const tok = await createAgentTestToken(selectedId);
+      setTestSession(tok);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start browser test call');
+    } finally {
+      setTestingCall(false);
     }
   };
 
@@ -233,6 +252,15 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
             <div className="flex items-center gap-2">
               {selectedId && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => void handleTestInBrowser()}
+                    disabled={testingCall}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" />
+                    {testingCall ? 'Connecting...' : 'Test in Browser'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => onOpenKnowledge(selectedId)}
@@ -549,6 +577,10 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
           </div>
         </form>
       </div>
+
+      {testSession && (
+        <TestCallModal session={testSession} onClose={() => setTestSession(null)} />
+      )}
     </div>
   );
 }

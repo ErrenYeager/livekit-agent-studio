@@ -198,6 +198,71 @@ export async function queryAgentRag(
   return res.json() as Promise<RagChunkResult[]>;
 }
 
+// --- Browser Test Call & Call Monitor ---
+
+export interface TestTokenResponse {
+  url: string;
+  token: string;
+  room_name: string;
+  agent_name: string;
+}
+
+export interface ActiveParticipant {
+  sid: string;
+  identity: string;
+  name: string;
+  kind: string;
+  caller_number: string;
+  called_number: string;
+}
+
+export interface ActiveCallRoom {
+  sid: string;
+  name: string;
+  num_participants: number;
+  creation_time: number;
+  participants: ActiveParticipant[];
+}
+
+export interface CallLogEntry {
+  id: string;
+  room_name: string;
+  agent_id: string | null;
+  caller_number: string;
+  called_number: string;
+  sip_trunk_id: string;
+  started_at: string;
+  ended_at: string | null;
+  transcript: { role: string; text: string }[];
+}
+
+export async function createAgentTestToken(agentId: string): Promise<TestTokenResponse> {
+  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/test-token`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<TestTokenResponse>;
+}
+
+export async function fetchActiveCalls(): Promise<ActiveCallRoom[]> {
+  const res = await fetch('/api/calls/active');
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<ActiveCallRoom[]>;
+}
+
+export async function hangupActiveCall(roomName: string): Promise<void> {
+  const res = await fetch(`/api/calls/active/${encodeURIComponent(roomName)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+}
+
+export async function fetchCallLogs(limit = 50): Promise<CallLogEntry[]> {
+  const res = await fetch(`/api/calls/logs?limit=${limit}`);
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<CallLogEntry[]>;
+}
+
 // --- SIP Inbound Trunks ---
 
 export interface InboundTrunk {

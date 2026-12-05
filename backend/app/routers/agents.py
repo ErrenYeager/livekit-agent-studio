@@ -1,9 +1,13 @@
+import json
+import secrets
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from livekit import api
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db.models import Agent, ProviderConfig
 from app.db.session import get_db
 from app.schemas.agent import AgentCreate, AgentRead, AgentUpdate
@@ -63,6 +67,52 @@ async def get_agent_runtime_config(
     return {
         "agent": AgentRead.model_validate(agent).model_dump(mode="json"),
         "providers": providers,
+    }
+
+
+@router.post("/{agent_id}/test-token")
+async def create_agent_test_token(
+    agent_id: UUID, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Mint a short-lived WebRTC token that dispatches this agent for browser testing."""
+    agent = await db.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    settings = get_settings()
+    if not settings.livekit_api_key or not settings.livekit_api_secret:
+        raise HTTPException(status_code=500, detail="LiveKit API credentials not configured")
+
+    ws_url = settings.livekit_url
+    if ws_url.startswith("https://"):
+        ws_url = "wss://" + ws_url[len("https://") :]
+    elif ws_url.startswith("http://"):
+        ws_url = "ws://" + ws_url[len("http://") :]
+
+    room_name = f"test-{str(agent_id)[:8]}-{secrets.token_hex(3)}"
+    token = (
+        api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+        .with_identity(f"tester-{secrets.token_hex(3)}")
+        .with_name("Browser Tester")
+        .with_grants(api.VideoGrants(room_join=True, room=room_name))
+        .with_room_config(
+            api.RoomConfiguration(
+                agents=[
+                    api.RoomAgentDispatch(
+                        agent_name="studio-telephony-agent",
+                        metadata=json.dumps({"agent_id": str(agent_id)}),
+                    )
+                ]
+            )
+        )
+        .to_jwt()
+    )
+
+    return {
+        "url": ws_url,
+        "token": token,
+        "room_name": room_name,
+        "agent_name": agent.name,
     }
 
 

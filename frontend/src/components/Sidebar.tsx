@@ -21,13 +21,13 @@ interface SidebarProps {
   isHealthy: boolean | null;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Activity; badge?: string }[] = [
+const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Activity }[] = [
   { id: 'overview', label: 'Overview', icon: Activity },
-  { id: 'trunks', label: 'Inbound Trunks', icon: PhoneIncoming, badge: 'P3' },
-  { id: 'dispatch', label: 'Dispatch Rules', icon: GitBranch, badge: 'P3' },
-  { id: 'agents', label: 'Telephony Agents', icon: Bot, badge: 'P4' },
-  { id: 'knowledge', label: 'RAG Knowledge', icon: FileText, badge: 'P4' },
-  { id: 'calls', label: 'Active Calls', icon: Radio, badge: 'P6' },
+  { id: 'trunks', label: 'Inbound Trunks', icon: PhoneIncoming },
+  { id: 'dispatch', label: 'Dispatch Rules', icon: GitBranch },
+  { id: 'agents', label: 'Telephony Agents', icon: Bot },
+  { id: 'knowledge', label: 'RAG Knowledge', icon: FileText },
+  { id: 'calls', label: 'Active Calls', icon: Radio },
 ];
 
 export function Sidebar({ activeTab, onSelect, isHealthy }: SidebarProps) {
@@ -64,11 +64,6 @@ export function Sidebar({ activeTab, onSelect, isHealthy }: SidebarProps) {
                 <Icon className="h-4 w-4" />
                 {item.label}
               </span>
-              {item.badge && (
-                <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 border border-zinc-800">
-                  {item.badge}
-                </span>
-              )}
             </button>
           );
         })}

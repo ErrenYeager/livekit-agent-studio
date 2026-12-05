@@ -7,6 +7,7 @@ import {
 } from './api/client';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { AgentsPage } from './pages/AgentsPage';
+import { CallsPage } from './pages/CallsPage';
 import { DispatchRulesPage } from './pages/DispatchRulesPage';
 import { InboundTrunksPage } from './pages/InboundTrunksPage';
 import { KnowledgeBasePage } from './pages/KnowledgeBasePage';
@@ -69,12 +70,7 @@ export function App() {
         ) : activeTab === 'knowledge' ? (
           <KnowledgeBasePage initialAgentId={knowledgeAgentId} />
         ) : (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center">
-            <h2 className="text-lg font-medium text-zinc-200 capitalize">{activeTab}</h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              Scheduled in Phase 6 (Browser Test Sandbox & Live Call Monitor).
-            </p>
-          </div>
+          <CallsPage />
         )}
       </main>
     </div>
