@@ -157,6 +157,34 @@ export interface RagChunkResult {
   score: number;
 }
 
+export interface DocumentContent {
+  id: string;
+  filename: string;
+  status: string;
+  chunk_count: number;
+  content: string | null;
+  total_length: number;
+  offset: number;
+  has_more: boolean;
+  chunks: Array<{ chunk_index: number; content: string }>;
+}
+
+export async function fetchDocumentContent(
+  docId: string,
+  offset = 0,
+  limit = 50000,
+): Promise<DocumentContent> {
+  const params = new URLSearchParams({
+    offset: String(offset),
+    limit: String(limit),
+  });
+  const res = await fetch(
+    `/api/documents/${encodeURIComponent(docId)}/content?${params.toString()}`,
+  );
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<DocumentContent>;
+}
+
 export async function fetchAllDocuments(): Promise<KnowledgeDocument[]> {
   const res = await fetch('/api/documents');
   if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));

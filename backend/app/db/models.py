@@ -109,6 +109,7 @@ class KnowledgeDocument(Base):
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     agents: Mapped[list[Agent]] = relationship(

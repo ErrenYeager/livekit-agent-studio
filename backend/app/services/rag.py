@@ -156,6 +156,7 @@ async def index_document(
         await db.commit()
 
         text = extract_text_from_bytes(doc.filename, raw_bytes)
+        doc.content = text
         chunks = chunk_text(text)
         if not chunks:
             raise ValueError("No extractable text found in document.")

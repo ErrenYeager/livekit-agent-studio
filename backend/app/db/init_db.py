@@ -38,6 +38,8 @@ async def init_db() -> None:
                     ) THEN
                         ALTER TABLE document_chunks ALTER COLUMN agent_id DROP NOT NULL;
                     END IF;
+
+                    ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS content TEXT;
                 END $$;
                 """
             )

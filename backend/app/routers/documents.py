@@ -1,15 +1,16 @@
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, undefer
 
-from app.db.models import Agent, KnowledgeDocument, agent_documents
+from app.db.models import Agent, DocumentChunk, KnowledgeDocument, agent_documents
 from app.db.session import get_db
 from app.schemas.rag import (
     DocumentAssignmentsUpdate,
+    DocumentContentRead,
     KnowledgeDocumentRead,
     RagChunkResult,
     RagQueryRequest,
@@ -114,6 +115,62 @@ async def upload_global_document(
     """Upload, parse, chunk, and embed a document, optionally assigning it to agents."""
     agents = await _require_agents(db, agent_ids)
     return await _create_and_index_document(db, file, agents)
+
+
+@router.get("/documents/{doc_id}/content", response_model=DocumentContentRead)
+async def get_document_content(
+    doc_id: UUID,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50000, ge=1000, le=200000),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Return paginated extracted full text (or legacy chunks) for a knowledge document."""
+    doc = (
+        await db.execute(
+            select(KnowledgeDocument)
+            .options(undefer(KnowledgeDocument.content))
+            .where(KnowledgeDocument.id == doc_id)
+        )
+    ).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    if doc.content is not None:
+        total_length = len(doc.content)
+        slice_text = doc.content[offset : offset + limit]
+        return {
+            "id": doc.id,
+            "filename": doc.filename,
+            "status": doc.status,
+            "chunk_count": doc.chunk_count,
+            "content": slice_text,
+            "total_length": total_length,
+            "offset": offset,
+            "has_more": (offset + len(slice_text)) < total_length,
+            "chunks": [],
+        }
+
+    chunks = (
+        await db.execute(
+            select(DocumentChunk)
+            .where(DocumentChunk.document_id == doc_id)
+            .order_by(DocumentChunk.chunk_index.asc())
+        )
+    ).scalars().all()
+
+    return {
+        "id": doc.id,
+        "filename": doc.filename,
+        "status": doc.status,
+        "chunk_count": doc.chunk_count,
+        "content": None,
+        "total_length": 0,
+        "offset": 0,
+        "has_more": False,
+        "chunks": [
+            {"chunk_index": c.chunk_index, "content": c.content} for c in chunks
+        ],
+    }
 
 
 @router.put("/documents/{doc_id}/agents", response_model=KnowledgeDocumentRead)

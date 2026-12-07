@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileText, Search, Trash2, Upload } from 'lucide-react';
+import { Eye, FileText, Search, Trash2, Upload, X } from 'lucide-react';
 import {
   deleteDocument,
   fetchAgents,
   fetchAllDocuments,
+  fetchDocumentContent,
   queryAgentRag,
   updateDocumentAgents,
   uploadDocument,
   type Agent,
+  type DocumentContent,
   type KnowledgeDocument,
   type RagChunkResult,
 } from '../api/client';
@@ -29,6 +31,8 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<RagChunkResult[]>([]);
+  const [viewingDoc, setViewingDoc] = useState<DocumentContent | null>(null);
+  const [loadingContent, setLoadingContent] = useState(false);
 
   useEffect(() => {
     if (initialAgentId) {
@@ -102,6 +106,35 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
       setDocs((prev) => prev.filter((d) => d.id !== docId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
+    }
+  };
+
+  const handleViewContent = async (docId: string) => {
+    setLoadingContent(true);
+    setError(null);
+    try {
+      setViewingDoc(await fetchDocumentContent(docId, 0, 50000));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load document content');
+    } finally {
+      setLoadingContent(false);
+    }
+  };
+
+  const handleLoadMoreContent = async () => {
+    if (!viewingDoc || viewingDoc.content === null || !viewingDoc.has_more) return;
+    setLoadingContent(true);
+    setError(null);
+    try {
+      const next = await fetchDocumentContent(viewingDoc.id, viewingDoc.content.length, 50000);
+      setViewingDoc({
+        ...next,
+        content: `${viewingDoc.content}${next.content ?? ''}`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load more content');
+    } finally {
+      setLoadingContent(false);
     }
   };
 
@@ -194,7 +227,15 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
             ) : (
               filteredDocs.map((d) => (
                 <tr key={d.id} className="hover:bg-zinc-900/60">
-                  <td className="px-4 py-3 font-medium text-zinc-100">{d.filename}</td>
+                  <td className="px-4 py-3 font-medium text-zinc-100">
+                    <button
+                      type="button"
+                      onClick={() => void handleViewContent(d.id)}
+                      className="text-left hover:text-cyan-300 transition-colors"
+                    >
+                      {d.filename}
+                    </button>
+                  </td>
                   <td className="px-4 py-3">
                     {agents.length === 0 ? (
                       <span className="text-xs text-zinc-500">No agents</span>
@@ -242,13 +283,25 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
                     {(d.file_size / 1024).toFixed(1)} KB
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(d.id)}
-                      className="rounded p-1.5 text-zinc-400 hover:bg-red-950/60 hover:text-red-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        title="View file contents"
+                        onClick={() => void handleViewContent(d.id)}
+                        disabled={loadingContent}
+                        className="rounded p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-cyan-300 disabled:opacity-50"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete document"
+                        onClick={() => void handleDelete(d.id)}
+                        className="rounded p-1.5 text-zinc-400 hover:bg-red-950/60 hover:text-red-400"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -315,6 +368,76 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
           </div>
         )}
       </div>
+
+      {viewingDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setViewingDoc(null)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-zinc-100">{viewingDoc.filename}</h2>
+                <p className="text-xs text-zinc-400">
+                  {viewingDoc.content !== null
+                    ? `Showing ${viewingDoc.content.length.toLocaleString()} of ${viewingDoc.total_length.toLocaleString()} characters`
+                    : `${viewingDoc.chunks.length} indexed chunk${viewingDoc.chunks.length === 1 ? '' : 's'}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingDoc(null)}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {viewingDoc.content !== null ? (
+                <>
+                  <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-200">
+                    {viewingDoc.content}
+                  </pre>
+                  {viewingDoc.has_more && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        disabled={loadingContent}
+                        onClick={() => void handleLoadMoreContent()}
+                        className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+                      >
+                        {loadingContent ? 'Loading...' : 'Load more'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : viewingDoc.chunks.length === 0 ? (
+                <p className="text-sm text-zinc-500">
+                  No extracted text chunks available for this document.
+                </p>
+              ) : (
+                viewingDoc.chunks.map((chunk) => (
+                  <div
+                    key={chunk.chunk_index}
+                    className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3.5"
+                  >
+                    <div className="mb-1.5 text-[11px] font-mono text-zinc-500">
+                      Chunk #{chunk.chunk_index}
+                    </div>
+                    <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-200">
+                      {chunk.content}
+                    </pre>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
