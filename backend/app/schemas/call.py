@@ -13,6 +13,7 @@ class CallLogCreate(BaseModel):
     started_at: datetime | None = None
     ended_at: datetime | None = None
     transcript: list[dict] = Field(default_factory=list)
+    transfer_events: list[dict] = Field(default_factory=list)
 
 
 class CallLogRead(BaseModel):
@@ -28,3 +29,4 @@ class CallLogRead(BaseModel):
     started_at: datetime
     ended_at: datetime | None
     transcript: list[dict]
+    transfer_events: list[dict] = Field(default_factory=list)

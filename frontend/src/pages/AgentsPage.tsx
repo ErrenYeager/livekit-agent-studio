@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, FileText, PhoneCall, Plus, Save, Trash2 } from 'lucide-react';
+import { Bot, FileText, PhoneCall, PhoneForwarded, Plus, Save, Trash2 } from 'lucide-react';
 import {
   createAgent,
   createAgentTestToken,
@@ -15,6 +15,8 @@ import {
   type ModelCatalog,
   type PipelineMode,
   type TestTokenResponse,
+  type TransferDestinationType,
+  type TransferRule,
 } from '../api/client';
 import { TestCallModal } from '../components/TestCallModal';
 
@@ -48,7 +50,36 @@ const DEFAULT_PAYLOAD: AgentPayload = {
   rag_enabled: false,
   rag_top_k: 4,
   document_ids: [],
+  transfer_enabled: false,
+  transfer_rules: [],
 };
+
+function makeEmptyTransferRule(): TransferRule {
+  const uid =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return {
+    id: `rule-${uid}`,
+    name: '',
+    situation: '',
+    destination_type: 'phone',
+    destination: '',
+    pre_transfer_message: '',
+    confirm_before_transfer: true,
+    play_dialtone: false,
+    ringing_timeout_sec: 30,
+    enabled: true,
+  };
+}
+
+function toAgentForm(agent: Agent): AgentPayload {
+  return {
+    ...agent,
+    transfer_enabled: Boolean(agent.transfer_enabled),
+    transfer_rules: (agent.transfer_rules ?? []).map((r) => ({ ...r })),
+  };
+}
 
 function findProvider(list: CatalogProvider[] | undefined, provider: string) {
   return list?.find((p) => p.provider === provider);
@@ -83,7 +114,7 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
       if (agentList.length > 0) {
         const first = agentList[0];
         setSelectedId(first.id);
-        setForm({ ...first });
+        setForm(toAgentForm(first));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load agents');
@@ -98,16 +129,39 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
 
   const selectAgent = (agent: Agent) => {
     setSelectedId(agent.id);
-    setForm({ ...agent });
+    setForm(toAgentForm(agent));
     setSavedNotice(null);
     setError(null);
   };
 
   const startNew = () => {
     setSelectedId(null);
-    setForm({ ...DEFAULT_PAYLOAD, document_ids: [] });
+    setForm({ ...DEFAULT_PAYLOAD, document_ids: [], transfer_rules: [] });
     setSavedNotice(null);
     setError(null);
+  };
+
+  const addTransferRule = () => {
+    setForm((prev) => ({
+      ...prev,
+      transfer_rules: [...prev.transfer_rules, makeEmptyTransferRule()],
+    }));
+  };
+
+  const updateTransferRule = (index: number, patch: Partial<TransferRule>) => {
+    setForm((prev) => ({
+      ...prev,
+      transfer_rules: prev.transfer_rules.map((rule, idx) =>
+        idx === index ? { ...rule, ...patch } : rule,
+      ),
+    }));
+  };
+
+  const removeTransferRule = (index: number) => {
+    setForm((prev) => ({
+      ...prev,
+      transfer_rules: prev.transfer_rules.filter((_, idx) => idx !== index),
+    }));
   };
 
   const toggleDocument = (docId: string) => {
@@ -131,13 +185,13 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
       if (selectedId) {
         const updated = await updateAgent(selectedId, form);
         setAgents((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-        setForm({ ...updated });
+        setForm(toAgentForm(updated));
         setSavedNotice('Agent saved.');
       } else {
         const created = await createAgent(form);
         setAgents((prev) => [created, ...prev]);
         setSelectedId(created.id);
-        setForm({ ...created });
+        setForm(toAgentForm(created));
         setSavedNotice('Agent created.');
       }
     } catch (err) {
@@ -247,11 +301,18 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
                       ? `${a.sts_provider} / ${a.sts_model}`
                       : `${a.stt_provider} → ${a.llm_model} → ${a.tts_provider}`}
                   </div>
-                  {a.rag_enabled && (
-                    <span className="mt-2 inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                      RAG Enabled
-                    </span>
-                  )}
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {a.rag_enabled && (
+                      <span className="inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                        RAG Enabled
+                      </span>
+                    )}
+                    {a.transfer_enabled && (a.transfer_rules?.some((r) => r.enabled) ?? false) && (
+                      <span className="inline-block rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-medium text-cyan-300">
+                        Call Transfer ({a.transfer_rules.filter((r) => r.enabled).length})
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })
@@ -561,6 +622,15 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
+                  checked={form.transfer_enabled}
+                  onChange={(e) => setForm({ ...form, transfer_enabled: e.target.checked })}
+                  className="rounded border-zinc-700 bg-zinc-900"
+                />
+                Enable Call Transfers
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
                   checked={form.allow_interruptions}
                   onChange={(e) => setForm({ ...form, allow_interruptions: e.target.checked })}
                   className="rounded border-zinc-700 bg-zinc-900"
@@ -593,6 +663,248 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
               {saving ? 'Saving...' : selectedId ? 'Save Agent' : 'Create Agent'}
             </button>
           </div>
+
+          {form.transfer_enabled && (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+                    <PhoneForwarded className="h-3.5 w-3.5 text-cyan-400" />
+                    Call Transfer Rules ({form.transfer_rules.length})
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    Define situations when this agent should automatically transfer the call to a phone number, extension, SIP URI, or another agent.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addTransferRule}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Transfer Rule
+                </button>
+              </div>
+
+              {form.transfer_rules.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
+                  No transfer rules configured yet. Click &ldquo;Add Transfer Rule&rdquo; to define a situation and destination.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {form.transfer_rules.map((rule, idx) => {
+                    const otherAgents = agents.filter((a) => a.id !== selectedId);
+                    const targetAgent =
+                      rule.destination_type === 'agent'
+                        ? otherAgents.find((a) => a.id === rule.destination)
+                        : undefined;
+                    const modeMismatch =
+                      targetAgent && targetAgent.pipeline_mode !== form.pipeline_mode;
+
+                    return (
+                      <div
+                        key={rule.id}
+                        className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex-1 min-w-[180px]">
+                            <label className="block text-[11px] font-medium text-zinc-400">
+                              Rule Label
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={rule.name}
+                              onChange={(e) =>
+                                updateTransferRule(idx, { name: e.target.value })
+                              }
+                              placeholder="e.g. Billing Department or Sales Ext 101"
+                              className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex items-center gap-3 pt-4">
+                            <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                              <input
+                                type="checkbox"
+                                checked={rule.enabled}
+                                onChange={(e) =>
+                                  updateTransferRule(idx, { enabled: e.target.checked })
+                                }
+                                className="rounded border-zinc-700 bg-zinc-900"
+                              />
+                              Enabled
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => removeTransferRule(idx)}
+                              aria-label="Remove transfer rule"
+                              className="rounded p-1.5 text-zinc-500 hover:bg-red-950/50 hover:text-red-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-3 md:grid-cols-3">
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-400">
+                              Destination Type
+                            </label>
+                            <select
+                              value={rule.destination_type}
+                              onChange={(e) => {
+                                const nextType = e.target.value as TransferDestinationType;
+                                updateTransferRule(idx, {
+                                  destination_type: nextType,
+                                  destination:
+                                    nextType === 'agent' ? (otherAgents[0]?.id ?? '') : '',
+                                });
+                              }}
+                              className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                            >
+                              <option value="phone">Phone / Extension</option>
+                              <option value="sip">SIP URI</option>
+                              <option value="agent">Another Agent</option>
+                            </select>
+                          </div>
+
+                          <div className="md:col-span-2">
+                            <label className="block text-[11px] font-medium text-zinc-400">
+                              Destination
+                            </label>
+                            {rule.destination_type === 'agent' ? (
+                              <>
+                                <select
+                                  required
+                                  value={rule.destination}
+                                  onChange={(e) =>
+                                    updateTransferRule(idx, { destination: e.target.value })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                                >
+                                  <option value="">Select target agent...</option>
+                                  {otherAgents.map((other) => (
+                                    <option key={other.id} value={other.id}>
+                                      {other.name} ({other.pipeline_mode})
+                                    </option>
+                                  ))}
+                                </select>
+                                {modeMismatch && (
+                                  <p className="mt-1 text-[11px] text-amber-400">
+                                    Note: Target agent uses {targetAgent.pipeline_mode} mode; handoff will update prompt & tools on the active session.
+                                  </p>
+                                )}
+                              </>
+                            ) : (
+                              <input
+                                type="text"
+                                required
+                                value={rule.destination}
+                                onChange={(e) =>
+                                  updateTransferRule(idx, { destination: e.target.value })
+                                }
+                                placeholder={
+                                  rule.destination_type === 'sip'
+                                    ? 'sip:100@freepbx.local'
+                                    : '+15105550123 or 100'
+                                }
+                                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-zinc-400">
+                            Situation (When to Transfer)
+                          </label>
+                          <textarea
+                            rows={2}
+                            required
+                            value={rule.situation}
+                            onChange={(e) =>
+                              updateTransferRule(idx, { situation: e.target.value })
+                            }
+                            placeholder="e.g. Caller asks about billing, invoices, refunds, or requests to speak with a human."
+                            className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-zinc-400">
+                            Pre-Transfer Message (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={rule.pre_transfer_message}
+                            onChange={(e) =>
+                              updateTransferRule(idx, {
+                                pre_transfer_message: e.target.value,
+                              })
+                            }
+                            placeholder="e.g. One moment while I transfer you to our billing team."
+                            className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-300">
+                          <label className="flex items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={rule.confirm_before_transfer}
+                              onChange={(e) =>
+                                updateTransferRule(idx, {
+                                  confirm_before_transfer: e.target.checked,
+                                })
+                              }
+                              className="rounded border-zinc-700 bg-zinc-900"
+                            />
+                            Confirm with caller first
+                          </label>
+
+                          {rule.destination_type !== 'agent' && (
+                            <>
+                              <label className="flex items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={rule.play_dialtone}
+                                  onChange={(e) =>
+                                    updateTransferRule(idx, {
+                                      play_dialtone: e.target.checked,
+                                    })
+                                  }
+                                  className="rounded border-zinc-700 bg-zinc-900"
+                                />
+                                Play dialtone
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                Ring timeout (s):
+                                <input
+                                  type="number"
+                                  min={5}
+                                  max={120}
+                                  value={rule.ringing_timeout_sec}
+                                  onChange={(e) =>
+                                    updateTransferRule(idx, {
+                                      ringing_timeout_sec: Math.max(
+                                        5,
+                                        Math.min(120, Number(e.target.value) || 30),
+                                      ),
+                                    })
+                                  }
+                                  className="w-16 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                                />
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {form.rag_enabled && (
             <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4 space-y-2.5">

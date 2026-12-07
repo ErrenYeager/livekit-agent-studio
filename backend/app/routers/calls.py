@@ -31,6 +31,7 @@ async def create_call_log(
         started_at=payload.started_at or now,
         ended_at=payload.ended_at or now,
         transcript=payload.transcript,
+        transfer_events=payload.transfer_events,
     )
     db.add(row)
     await db.commit()

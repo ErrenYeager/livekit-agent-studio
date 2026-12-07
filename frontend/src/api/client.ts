@@ -42,6 +42,20 @@ export interface ModelCatalog {
 }
 
 export type PipelineMode = 'pipeline' | 'sts';
+export type TransferDestinationType = 'phone' | 'sip' | 'agent';
+
+export interface TransferRule {
+  id: string;
+  name: string;
+  situation: string;
+  destination_type: TransferDestinationType;
+  destination: string;
+  pre_transfer_message: string;
+  confirm_before_transfer: boolean;
+  play_dialtone: boolean;
+  ringing_timeout_sec: number;
+  enabled: boolean;
+}
 
 export interface Agent {
   id: string;
@@ -69,6 +83,8 @@ export interface Agent {
   rag_enabled: boolean;
   rag_top_k: number;
   document_ids: string[];
+  transfer_enabled: boolean;
+  transfer_rules: TransferRule[];
   created_at: string;
   updated_at: string;
 }
@@ -274,6 +290,17 @@ export interface ActiveCallRoom {
   participants: ActiveParticipant[];
 }
 
+export interface TransferEvent {
+  rule_id?: string;
+  rule_name: string;
+  destination_type: string;
+  destination: string;
+  reason?: string;
+  status: string;
+  detail?: string;
+  timestamp?: string;
+}
+
 export interface CallLogEntry {
   id: string;
   room_name: string;
@@ -285,6 +312,7 @@ export interface CallLogEntry {
   started_at: string;
   ended_at: string | null;
   transcript: { role: string; text: string }[];
+  transfer_events?: TransferEvent[];
 }
 
 export async function createAgentTestToken(agentId: string): Promise<TestTokenResponse> {

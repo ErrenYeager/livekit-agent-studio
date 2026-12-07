@@ -195,12 +195,51 @@ export function CallsPage() {
                         {new Date(log.started_at).toLocaleString()}
                       </td>
                       <td className="px-4 py-3 text-xs text-zinc-300">
-                        {log.transcript?.length ?? 0}
+                        <span className="inline-flex items-center gap-2">
+                          <span>{log.transcript?.length ?? 0}</span>
+                          {(log.transfer_events?.length ?? 0) > 0 && (
+                            <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-medium text-cyan-300">
+                              Transferred ({log.transfer_events?.length})
+                            </span>
+                          )}
+                        </span>
                       </td>
                     </tr>
                     {expanded && (
                       <tr className="bg-zinc-950/70">
-                        <td colSpan={5} className="px-6 py-4">
+                        <td colSpan={5} className="px-6 py-4 space-y-3">
+                          {(log.transfer_events?.length ?? 0) > 0 && (
+                            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+                                Call Transfers
+                              </div>
+                              {log.transfer_events?.map((ev, idx) => (
+                                <div key={idx} className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                      ev.status === 'failed'
+                                        ? 'bg-red-500/15 text-red-300'
+                                        : ev.status === 'simulated'
+                                        ? 'bg-amber-500/15 text-amber-300'
+                                        : 'bg-emerald-500/15 text-emerald-300'
+                                    }`}
+                                  >
+                                    {ev.status}
+                                  </span>
+                                  <span className="font-medium text-zinc-200">{ev.rule_name}</span>
+                                  <span className="font-mono text-zinc-400">
+                                    → {ev.destination_type}: {ev.destination}
+                                  </span>
+                                  {ev.reason && (
+                                    <span className="text-zinc-400">({ev.reason})</span>
+                                  )}
+                                  {ev.detail && (
+                                    <span className="text-zinc-500">— {ev.detail}</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           {log.transcript?.length ? (
                             <div className="space-y-2 text-xs">
                               {log.transcript.map((turn, idx) => (

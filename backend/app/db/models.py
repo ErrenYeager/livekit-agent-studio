@@ -65,6 +65,10 @@ class Agent(Base):
     rag_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     rag_top_k: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
 
+    # Conditional Call Transfer config
+    transfer_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    transfer_rules: Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -157,6 +161,7 @@ class CallLog(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     transcript: Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
+    transfer_events: Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
 
     agent: Mapped[Agent | None] = relationship("Agent")
 

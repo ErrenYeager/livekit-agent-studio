@@ -5,11 +5,11 @@ from typing import Any
 
 import httpx
 from livekit import rtc
-from livekit.agents import Agent, AgentServer, JobContext, JobProcess, cli
+from livekit.agents import AgentServer, JobContext, JobProcess, cli
 from livekit.plugins import silero
 
 from config import get_backend_url
-from session_factory import build_agent_session, build_rag_tool
+from session_factory import build_agent_session, build_configured_agent
 
 logger = logging.getLogger("telephony-studio-worker")
 
@@ -84,15 +84,15 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await ctx.connect()
     sip_info = _extract_sip_info(ctx.room)
+    transfer_events: list[dict[str, Any]] = []
 
-    instructions = agent_cfg.get("system_prompt") or "You are a helpful voice assistant."
-    if sip_info["caller_number"]:
-        instructions = instructions.replace("{{caller_number}}", sip_info["caller_number"])
-
-    tools = []
-    if agent_cfg.get("rag_enabled"):
-        top_k = int(agent_cfg.get("rag_top_k", 4))
-        tools.append(build_rag_tool(str(agent_id), top_k, backend_url))
+    agent = build_configured_agent(
+        agent_cfg=agent_cfg,
+        providers=providers,
+        backend_url=backend_url,
+        sip_info=sip_info,
+        transfer_events=transfer_events,
+    )
 
     vad: silero.VAD = ctx.proc.userdata.get("vad") or silero.VAD.load()
     session = build_agent_session(agent_cfg, providers, vad)
@@ -108,6 +108,7 @@ async def entrypoint(ctx: JobContext) -> None:
             "started_at": started_at.isoformat(),
             "ended_at": ended_at.isoformat(),
             "transcript": _extract_transcript(session),
+            "transfer_events": transfer_events,
         }
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
@@ -119,7 +120,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await session.start(
         room=ctx.room,
-        agent=Agent(instructions=instructions, tools=tools),
+        agent=agent,
     )
 
     if agent_cfg.get("greeting_enabled", True):

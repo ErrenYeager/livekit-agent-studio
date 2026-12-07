@@ -40,6 +40,9 @@ async def init_db() -> None:
                     END IF;
 
                     ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS content TEXT;
+                    ALTER TABLE agents ADD COLUMN IF NOT EXISTS transfer_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+                    ALTER TABLE agents ADD COLUMN IF NOT EXISTS transfer_rules JSONB NOT NULL DEFAULT '[]'::jsonb;
+                    ALTER TABLE call_logs ADD COLUMN IF NOT EXISTS transfer_events JSONB NOT NULL DEFAULT '[]'::jsonb;
                 END $$;
                 """
             )

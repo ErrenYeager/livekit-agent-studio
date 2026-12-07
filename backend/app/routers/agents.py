@@ -32,6 +32,39 @@ async def _require_documents(
     return list(rows)
 
 
+async def _validate_transfer_rules(
+    db: AsyncSession,
+    rules: list[dict],
+    self_agent_id: UUID | None = None,
+) -> None:
+    """Verify target agents referenced by agent-type transfer rules exist and do not self-reference."""
+    target_ids: list[UUID] = []
+    for rule in rules:
+        if rule.get("destination_type") == "agent":
+            target_id = UUID(str(rule["destination"]))
+            if self_agent_id is not None and target_id == self_agent_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail="An agent cannot have a transfer rule targeting itself.",
+                )
+            target_ids.append(target_id)
+
+    if not target_ids:
+        return
+
+    unique_ids = list(dict.fromkeys(target_ids))
+    rows = (
+        await db.execute(select(Agent.id).where(Agent.id.in_(unique_ids)))
+    ).scalars().all()
+    if len(rows) != len(unique_ids):
+        found = set(rows)
+        missing = [str(aid) for aid in unique_ids if aid not in found]
+        raise HTTPException(
+            status_code=404,
+            detail=f"Transfer target agent(s) not found: {', '.join(missing)}",
+        )
+
+
 async def _get_agent_or_404(db: AsyncSession, agent_id: UUID) -> Agent:
     agent = (
         await db.execute(
@@ -59,6 +92,7 @@ async def create_agent(payload: AgentCreate, db: AsyncSession = Depends(get_db))
     """Create a new telephony agent."""
     data = payload.model_dump()
     doc_ids = data.pop("document_ids", [])
+    await _validate_transfer_rules(db, data.get("transfer_rules", []))
     documents = await _require_documents(db, doc_ids)
     agent = Agent(**data, documents=documents)
     db.add(agent)
@@ -154,6 +188,8 @@ async def update_agent(
     agent = await _get_agent_or_404(db, agent_id)
 
     updates = payload.model_dump(exclude_unset=True)
+    if "transfer_rules" in updates:
+        await _validate_transfer_rules(db, updates["transfer_rules"], self_agent_id=agent_id)
     doc_ids = updates.pop("document_ids", None)
     if doc_ids is not None:
         agent.documents = await _require_documents(db, doc_ids)
