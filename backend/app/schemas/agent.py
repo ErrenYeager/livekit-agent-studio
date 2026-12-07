@@ -44,7 +44,7 @@ class AgentBase(BaseModel):
 
 
 class AgentCreate(AgentBase):
-    pass
+    document_ids: list[UUID] = Field(default_factory=list)
 
 
 class AgentUpdate(BaseModel):
@@ -76,11 +76,13 @@ class AgentUpdate(BaseModel):
     max_call_duration_sec: int | None = Field(default=None, ge=30, le=14400)
     rag_enabled: bool | None = None
     rag_top_k: int | None = Field(default=None, ge=1, le=20)
+    document_ids: list[UUID] | None = None
 
 
 class AgentRead(AgentBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    document_ids: list[UUID] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime

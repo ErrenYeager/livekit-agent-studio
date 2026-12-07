@@ -68,6 +68,7 @@ export interface Agent {
   max_call_duration_sec: number;
   rag_enabled: boolean;
   rag_top_k: number;
+  document_ids: string[];
   created_at: string;
   updated_at: string;
 }
@@ -138,7 +139,7 @@ export async function deleteAgent(agentId: string): Promise<void> {
 
 export interface KnowledgeDocument {
   id: string;
-  agent_id: string;
+  agent_ids: string[];
   filename: string;
   mime_type: string;
   file_size: number;
@@ -156,6 +157,12 @@ export interface RagChunkResult {
   score: number;
 }
 
+export async function fetchAllDocuments(): Promise<KnowledgeDocument[]> {
+  const res = await fetch('/api/documents');
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<KnowledgeDocument[]>;
+}
+
 export async function fetchDocuments(agentId: string): Promise<KnowledgeDocument[]> {
   const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/documents`);
   if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
@@ -163,12 +170,15 @@ export async function fetchDocuments(agentId: string): Promise<KnowledgeDocument
 }
 
 export async function uploadDocument(
-  agentId: string,
   file: File,
+  agentIds: string[] = [],
 ): Promise<KnowledgeDocument> {
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/documents`, {
+  for (const agentId of agentIds) {
+    form.append('agent_ids', agentId);
+  }
+  const res = await fetch('/api/documents', {
     method: 'POST',
     body: form,
   });
@@ -176,11 +186,23 @@ export async function uploadDocument(
   return res.json() as Promise<KnowledgeDocument>;
 }
 
-export async function deleteDocument(agentId: string, docId: string): Promise<void> {
-  const res = await fetch(
-    `/api/agents/${encodeURIComponent(agentId)}/documents/${encodeURIComponent(docId)}`,
-    { method: 'DELETE' },
-  );
+export async function updateDocumentAgents(
+  docId: string,
+  agentIds: string[],
+): Promise<KnowledgeDocument> {
+  const res = await fetch(`/api/documents/${encodeURIComponent(docId)}/agents`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent_ids: agentIds }),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
+  return res.json() as Promise<KnowledgeDocument>;
+}
+
+export async function deleteDocument(docId: string): Promise<void> {
+  const res = await fetch(`/api/documents/${encodeURIComponent(docId)}`, {
+    method: 'DELETE',
+  });
   if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
 }
 

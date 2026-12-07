@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import DocumentChunk, KnowledgeDocument, ProviderConfig
+from app.db.models import DocumentChunk, KnowledgeDocument, ProviderConfig, agent_documents
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md", ".csv", ".json", ".docx"}
 
@@ -165,7 +165,6 @@ async def index_document(
         for idx, (chunk_str, vec) in enumerate(zip(chunks, vectors, strict=True)):
             db.add(
                 DocumentChunk(
-                    agent_id=doc.agent_id,
                     document_id=doc.id,
                     chunk_index=idx,
                     content=chunk_str,
@@ -206,7 +205,8 @@ async def query_agent_knowledge(
     stmt = (
         select(DocumentChunk, KnowledgeDocument.filename, distance_expr.label("distance"))
         .join(KnowledgeDocument, DocumentChunk.document_id == KnowledgeDocument.id)
-        .where(DocumentChunk.agent_id == agent_id)
+        .join(agent_documents, agent_documents.c.document_id == KnowledgeDocument.id)
+        .where(agent_documents.c.agent_id == agent_id)
         .order_by(distance_expr.asc())
         .limit(top_k)
     )

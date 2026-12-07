@@ -5,11 +5,13 @@ import {
   createAgentTestToken,
   deleteAgent,
   fetchAgents,
+  fetchAllDocuments,
   fetchModelCatalog,
   updateAgent,
   type Agent,
   type AgentPayload,
   type CatalogProvider,
+  type KnowledgeDocument,
   type ModelCatalog,
   type PipelineMode,
   type TestTokenResponse,
@@ -45,6 +47,7 @@ const DEFAULT_PAYLOAD: AgentPayload = {
   max_call_duration_sec: 1800,
   rag_enabled: false,
   rag_top_k: 4,
+  document_ids: [],
 };
 
 function findProvider(list: CatalogProvider[] | undefined, provider: string) {
@@ -53,6 +56,7 @@ function findProvider(list: CatalogProvider[] | undefined, provider: string) {
 
 export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<AgentPayload>(DEFAULT_PAYLOAD);
@@ -68,12 +72,14 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
     setLoading(true);
     setError(null);
     try {
-      const [agentList, cat] = await Promise.all([
+      const [agentList, cat, docList] = await Promise.all([
         fetchAgents(),
         fetchModelCatalog().catch(() => null),
+        fetchAllDocuments().catch(() => []),
       ]);
       setAgents(agentList);
       setCatalog(cat);
+      setDocuments(docList);
       if (agentList.length > 0 && !selectedId) {
         const first = agentList[0];
         setSelectedId(first.id);
@@ -102,6 +108,18 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
     setForm(DEFAULT_PAYLOAD);
     setSavedNotice(null);
     setError(null);
+  };
+
+  const toggleDocument = (docId: string) => {
+    setForm((prev) => {
+      const exists = prev.document_ids.includes(docId);
+      return {
+        ...prev,
+        document_ids: exists
+          ? prev.document_ids.filter((id) => id !== docId)
+          : [...prev.document_ids, docId],
+      };
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -575,6 +593,45 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
               {saving ? 'Saving...' : selectedId ? 'Save Agent' : 'Create Agent'}
             </button>
           </div>
+
+          {form.rag_enabled && (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-300">
+                  Assigned RAG Documents ({form.document_ids.length})
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  Select which knowledge base documents this agent can access
+                </span>
+              </div>
+              {documents.length === 0 ? (
+                <p className="text-xs text-zinc-500">
+                  No documents uploaded yet. Upload documents in the RAG Knowledge tab first.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {documents.map((doc) => {
+                    const selected = form.document_ids.includes(doc.id);
+                    return (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        onClick={() => toggleDocument(doc.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                        }`}
+                      >
+                        <FileText className="h-3 w-3" />
+                        {doc.filename}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </form>
       </div>
 

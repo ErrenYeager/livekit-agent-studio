@@ -8,7 +8,7 @@ class KnowledgeDocumentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    agent_id: UUID
+    agent_ids: list[UUID] = Field(default_factory=list)
     filename: str
     mime_type: str
     file_size: int
@@ -16,6 +16,10 @@ class KnowledgeDocumentRead(BaseModel):
     chunk_count: int
     error_message: str | None
     created_at: datetime
+
+
+class DocumentAssignmentsUpdate(BaseModel):
+    agent_ids: list[UUID] = Field(default_factory=list)
 
 
 class RagQueryRequest(BaseModel):

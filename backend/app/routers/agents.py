@@ -6,39 +6,71 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from livekit import api
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
-from app.db.models import Agent, ProviderConfig
+from app.db.models import Agent, KnowledgeDocument, ProviderConfig
 from app.db.session import get_db
 from app.schemas.agent import AgentCreate, AgentRead, AgentUpdate
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
 
+async def _require_documents(
+    db: AsyncSession, document_ids: list[UUID]
+) -> list[KnowledgeDocument]:
+    if not document_ids:
+        return []
+    unique_ids = list(dict.fromkeys(document_ids))
+    rows = (
+        await db.execute(select(KnowledgeDocument).where(KnowledgeDocument.id.in_(unique_ids)))
+    ).scalars().all()
+    if len(rows) != len(unique_ids):
+        found = {d.id for d in rows}
+        missing = [str(did) for did in unique_ids if did not in found]
+        raise HTTPException(status_code=404, detail=f"Document(s) not found: {', '.join(missing)}")
+    return list(rows)
+
+
+async def _get_agent_or_404(db: AsyncSession, agent_id: UUID) -> Agent:
+    agent = (
+        await db.execute(
+            select(Agent).options(selectinload(Agent.documents)).where(Agent.id == agent_id)
+        )
+    ).scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+
 @router.get("", response_model=list[AgentRead])
 async def list_agents(db: AsyncSession = Depends(get_db)) -> list[Agent]:
     """List all configured telephony agents."""
-    rows = (await db.execute(select(Agent).order_by(Agent.created_at.desc()))).scalars().all()
+    rows = (
+        await db.execute(
+            select(Agent).options(selectinload(Agent.documents)).order_by(Agent.created_at.desc())
+        )
+    ).scalars().all()
     return list(rows)
 
 
 @router.post("", response_model=AgentRead, status_code=status.HTTP_201_CREATED)
 async def create_agent(payload: AgentCreate, db: AsyncSession = Depends(get_db)) -> Agent:
     """Create a new telephony agent."""
-    agent = Agent(**payload.model_dump())
+    data = payload.model_dump()
+    doc_ids = data.pop("document_ids", [])
+    documents = await _require_documents(db, doc_ids)
+    agent = Agent(**data, documents=documents)
     db.add(agent)
     await db.commit()
-    await db.refresh(agent)
+    await db.refresh(agent, attribute_names=["documents"])
     return agent
 
 
 @router.get("/{agent_id}", response_model=AgentRead)
 async def get_agent(agent_id: UUID, db: AsyncSession = Depends(get_db)) -> Agent:
     """Fetch a single agent by ID."""
-    agent = await db.get(Agent, agent_id)
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    return agent
+    return await _get_agent_or_404(db, agent_id)
 
 
 @router.get("/{agent_id}/runtime")
@@ -46,9 +78,7 @@ async def get_agent_runtime_config(
     agent_id: UUID, db: AsyncSession = Depends(get_db)
 ) -> dict:
     """Return agent config and enabled provider overrides for the agent worker."""
-    agent = await db.get(Agent, agent_id)
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
+    agent = await _get_agent_or_404(db, agent_id)
 
     provider_rows = (
         await db.execute(
@@ -121,15 +151,18 @@ async def update_agent(
     agent_id: UUID, payload: AgentUpdate, db: AsyncSession = Depends(get_db)
 ) -> Agent:
     """Partially update an existing agent."""
-    agent = await db.get(Agent, agent_id)
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
+    agent = await _get_agent_or_404(db, agent_id)
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    doc_ids = updates.pop("document_ids", None)
+    if doc_ids is not None:
+        agent.documents = await _require_documents(db, doc_ids)
+
+    for field, value in updates.items():
         setattr(agent, field, value)
 
     await db.commit()
-    await db.refresh(agent)
+    await db.refresh(agent, attribute_names=["documents"])
     return agent
 
 

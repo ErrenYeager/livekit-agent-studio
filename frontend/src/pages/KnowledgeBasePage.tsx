@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, Search, Trash2, Upload } from 'lucide-react';
 import {
   deleteDocument,
   fetchAgents,
-  fetchDocuments,
+  fetchAllDocuments,
   queryAgentRag,
+  updateDocumentAgents,
   uploadDocument,
   type Agent,
   type KnowledgeDocument,
@@ -17,10 +18,12 @@ interface KnowledgeBasePageProps {
 
 export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId ?? '');
+  const [filterAgentId, setFilterAgentId] = useState<string>(initialAgentId ?? '');
+  const [testAgentId, setTestAgentId] = useState<string>(initialAgentId ?? '');
   const [docs, setDocs] = useState<KnowledgeDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [savingDocId, setSavingDocId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState('');
@@ -29,54 +32,42 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
 
   useEffect(() => {
     if (initialAgentId) {
-      setSelectedAgentId(initialAgentId);
+      setFilterAgentId(initialAgentId);
+      setTestAgentId(initialAgentId);
     }
   }, [initialAgentId]);
 
-  const loadAgents = useCallback(async () => {
+  const loadData = useCallback(async () => {
     try {
-      const list = await fetchAgents();
-      setAgents(list);
-      if (!selectedAgentId && list.length > 0) {
-        setSelectedAgentId(list[0].id);
-      }
+      const [agentList, docList] = await Promise.all([fetchAgents(), fetchAllDocuments()]);
+      setAgents(agentList);
+      setDocs(docList);
+      setTestAgentId((prev) => prev || initialAgentId || agentList[0]?.id || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load agents');
+      setError(err instanceof Error ? err.message : 'Failed to load knowledge base');
     } finally {
       setLoading(false);
     }
-  }, [selectedAgentId]);
-
-  const loadDocs = useCallback(async (agentId: string) => {
-    if (!agentId) {
-      setDocs([]);
-      return;
-    }
-    try {
-      setDocs(await fetchDocuments(agentId));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load documents');
-    }
-  }, []);
+  }, [initialAgentId]);
 
   useEffect(() => {
-    void loadAgents();
-  }, [loadAgents]);
+    void loadData();
+  }, [loadData]);
 
-  useEffect(() => {
-    if (selectedAgentId) {
-      void loadDocs(selectedAgentId);
-    }
-  }, [selectedAgentId, loadDocs]);
+  const filteredDocs = useMemo(() => {
+    if (!filterAgentId) return docs;
+    return docs.filter((d) => d.agent_ids.includes(filterAgentId));
+  }, [docs, filterAgentId]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !selectedAgentId) return;
+    if (!file) return;
     setUploading(true);
     setError(null);
     try {
-      await uploadDocument(selectedAgentId, file);
-      await loadDocs(selectedAgentId);
+      const initialAssignments = filterAgentId ? [filterAgentId] : [];
+      const created = await uploadDocument(file, initialAssignments);
+      setDocs((prev) => [created, ...prev]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -85,11 +76,30 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
     }
   };
 
-  const handleDelete = async (docId: string) => {
-    if (!selectedAgentId || !confirm('Delete this document and its vector chunks?')) return;
+  const handleToggleAgent = async (doc: KnowledgeDocument, agentId: string) => {
+    const isAssigned = doc.agent_ids.includes(agentId);
+    const nextAgentIds = isAssigned
+      ? doc.agent_ids.filter((id) => id !== agentId)
+      : [...doc.agent_ids, agentId];
+
+    setSavingDocId(doc.id);
+    setError(null);
     try {
-      await deleteDocument(selectedAgentId, docId);
-      await loadDocs(selectedAgentId);
+      const updated = await updateDocumentAgents(doc.id, nextAgentIds);
+      setDocs((prev) => prev.map((d) => (d.id === doc.id ? updated : d)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update agent assignment');
+    } finally {
+      setSavingDocId(null);
+    }
+  };
+
+  const handleDelete = async (docId: string) => {
+    if (!confirm('Delete this document and its vector chunks from all agents?')) return;
+    setError(null);
+    try {
+      await deleteDocument(docId);
+      setDocs((prev) => prev.filter((d) => d.id !== docId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
     }
@@ -97,11 +107,11 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAgentId || !query.trim()) return;
+    if (!testAgentId || !query.trim()) return;
     setSearching(true);
     setError(null);
     try {
-      setResults(await queryAgentRag(selectedAgentId, query.trim(), 4));
+      setResults(await queryAgentRag(testAgentId, query.trim(), 4));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed');
     } finally {
@@ -117,31 +127,28 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
             RAG Knowledge Base
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Upload PDF, DOCX, TXT, or Markdown files to index into pgvector per agent.
+            Upload PDF, DOCX, TXT, or Markdown files and assign them to specific agents.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <select
-            value={selectedAgentId}
-            onChange={(e) => setSelectedAgentId(e.target.value)}
-            disabled={loading || agents.length === 0}
+            value={filterAgentId}
+            onChange={(e) => setFilterAgentId(e.target.value)}
+            disabled={loading}
             className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
           >
-            {agents.length === 0 ? (
-              <option value="">No agents available</option>
-            ) : (
-              agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))
-            )}
+            <option value="">All Agents</option>
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
           </select>
 
           <label
             className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-cyan-500 px-3.5 py-2 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 ${
-              !selectedAgentId || uploading ? 'pointer-events-none opacity-50' : ''
+              uploading ? 'pointer-events-none opacity-50' : ''
             }`}
           >
             <Upload className="h-4 w-4" />
@@ -167,6 +174,7 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
           <thead className="border-b border-zinc-800 bg-zinc-900/70 text-xs uppercase tracking-wider text-zinc-400">
             <tr>
               <th className="px-4 py-3">Filename</th>
+              <th className="px-4 py-3">Assigned Agents</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Chunks</th>
               <th className="px-4 py-3">Size</th>
@@ -174,17 +182,45 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800/70">
-            {docs.length === 0 ? (
+            {filteredDocs.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-zinc-500">
+                <td colSpan={6} className="px-4 py-10 text-center text-zinc-500">
                   <FileText className="mx-auto mb-2 h-6 w-6 text-zinc-600" />
-                  No documents uploaded for this agent yet.
+                  {filterAgentId
+                    ? 'No documents assigned to this agent yet.'
+                    : 'No documents uploaded yet.'}
                 </td>
               </tr>
             ) : (
-              docs.map((d) => (
+              filteredDocs.map((d) => (
                 <tr key={d.id} className="hover:bg-zinc-900/60">
                   <td className="px-4 py-3 font-medium text-zinc-100">{d.filename}</td>
+                  <td className="px-4 py-3">
+                    {agents.length === 0 ? (
+                      <span className="text-xs text-zinc-500">No agents</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {agents.map((a) => {
+                          const assigned = d.agent_ids.includes(a.id);
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              disabled={savingDocId === d.id}
+                              onClick={() => void handleToggleAgent(d, a.id)}
+                              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                                assigned
+                                  ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25'
+                                  : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                              }`}
+                            >
+                              {a.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-xs">
                     <span
                       className={`rounded-full px-2 py-0.5 font-medium ${
@@ -223,7 +259,25 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
 
       {/* Retrieval Tester */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4">
-        <div className="text-sm font-semibold text-zinc-200">Test RAG Retrieval</div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm font-semibold text-zinc-200">Test RAG Retrieval</div>
+          <select
+            value={testAgentId}
+            onChange={(e) => setTestAgentId(e.target.value)}
+            disabled={loading || agents.length === 0}
+            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200"
+          >
+            {agents.length === 0 ? (
+              <option value="">No agents available</option>
+            ) : (
+              agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  Query as: {a.name}
+                </option>
+              ))
+            )}
+          </select>
+        </div>
         <form onSubmit={(e) => void handleSearch(e)} className="flex gap-2">
           <input
             type="text"
@@ -234,7 +288,7 @@ export function KnowledgeBasePage({ initialAgentId }: KnowledgeBasePageProps) {
           />
           <button
             type="submit"
-            disabled={!selectedAgentId || searching}
+            disabled={!testAgentId || searching}
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
           >
             <Search className="h-4 w-4" />

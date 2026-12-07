@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Table, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -71,22 +71,38 @@ class Agent(Base):
     )
 
     documents: Mapped[list["KnowledgeDocument"]] = relationship(
-        back_populates="agent", cascade="all, delete-orphan"
+        secondary="agent_documents", back_populates="agents"
     )
-    chunks: Mapped[list["DocumentChunk"]] = relationship(
-        back_populates="agent", cascade="all, delete-orphan"
-    )
+
+    @property
+    def document_ids(self) -> list[uuid.UUID]:
+        return [doc.id for doc in self.documents]
+
+
+agent_documents = Table(
+    "agent_documents",
+    Base.metadata,
+    Column(
+        "agent_id",
+        UUID(as_uuid=True),
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "document_id",
+        UUID(as_uuid=True),
+        ForeignKey("knowledge_documents.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
 
 
 class KnowledgeDocument(Base):
-    """Uploaded document attached to an agent's RAG knowledge base."""
+    """Uploaded document in the RAG knowledge base, assignable to agents."""
 
     __tablename__ = "knowledge_documents"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    agent_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
-    )
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     mime_type: Mapped[str] = mapped_column(String(128), default="application/octet-stream", nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -95,10 +111,16 @@ class KnowledgeDocument(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
-    agent: Mapped[Agent] = relationship(back_populates="documents")
+    agents: Mapped[list[Agent]] = relationship(
+        secondary=agent_documents, back_populates="documents"
+    )
     chunks: Mapped[list["DocumentChunk"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+
+    @property
+    def agent_ids(self) -> list[uuid.UUID]:
+        return [agent.id for agent in self.agents]
 
 
 class DocumentChunk(Base):
@@ -107,9 +129,6 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    agent_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
-    )
     document_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("knowledge_documents.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -118,7 +137,6 @@ class DocumentChunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
     chunk_metadata: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
 
-    agent: Mapped[Agent] = relationship(back_populates="chunks")
     document: Mapped[KnowledgeDocument] = relationship(back_populates="chunks")
 
 

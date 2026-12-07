@@ -14,6 +14,34 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(Base.metadata.create_all)
+        # Migrate legacy single-agent document ownership into agent_documents
+        await conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'knowledge_documents' AND column_name = 'agent_id'
+                    ) THEN
+                        INSERT INTO agent_documents (agent_id, document_id)
+                        SELECT agent_id, id FROM knowledge_documents
+                        WHERE agent_id IS NOT NULL
+                        ON CONFLICT DO NOTHING;
+
+                        ALTER TABLE knowledge_documents ALTER COLUMN agent_id DROP NOT NULL;
+                    END IF;
+
+                    IF EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'document_chunks' AND column_name = 'agent_id'
+                    ) THEN
+                        ALTER TABLE document_chunks ALTER COLUMN agent_id DROP NOT NULL;
+                    END IF;
+                END $$;
+                """
+            )
+        )
 
 
 if __name__ == "__main__":
