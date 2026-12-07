@@ -224,6 +224,7 @@ def get_model_catalog(db_configured_providers: set[str] | None = None) -> dict:
                 "label": "Google Gemini Live (STS)",
                 "configured": is_ready("google"),
                 "models": [
+                    {"id": "gemini-3.8-live", "label": "Gemini 3.8 Live"},
                     {"id": "gemini-2.5-flash-native-audio-preview-09-2025", "label": "Gemini 2.5 Flash Live"},
                     {"id": "gemini-2.0-flash-exp", "label": "Gemini 2.0 Flash Live"},
                 ],

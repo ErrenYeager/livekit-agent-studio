@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, PhoneOff, Radio, RefreshCw } from 'lucide-react';
 import {
   fetchActiveCalls,
+  fetchAgents,
   fetchCallLogs,
   hangupActiveCall,
   type ActiveCallRoom,
+  type Agent,
   type CallLogEntry,
 } from '../api/client';
 
 export function CallsPage() {
   const [activeRooms, setActiveRooms] = useState<ActiveCallRoom[]>([]);
   const [logs, setLogs] = useState<CallLogEntry[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>('');
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -19,18 +23,20 @@ export function CallsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [activeData, logsData] = await Promise.all([
+      const [activeData, logsData, agentsData] = await Promise.all([
         fetchActiveCalls(),
-        fetchCallLogs(50).catch(() => [] as CallLogEntry[]),
+        fetchCallLogs(50, selectedAgentId || undefined).catch(() => [] as CallLogEntry[]),
+        fetchAgents().catch(() => [] as Agent[]),
       ]);
       setActiveRooms(activeData);
       setLogs(logsData);
+      setAgents(agentsData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load calls');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedAgentId]);
 
   useEffect(() => {
     void loadData();
@@ -124,13 +130,29 @@ export function CallsPage() {
 
       {/* Historical Call Logs */}
       <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/40">
-        <div className="border-b border-zinc-800 px-5 py-3.5 text-sm font-semibold text-zinc-200">
-          Recent Call Logs ({logs.length})
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-5 py-3.5">
+          <span className="text-sm font-semibold text-zinc-200">
+            Recent Call Logs ({logs.length})
+          </span>
+          <select
+            value={selectedAgentId}
+            onChange={(e) => setSelectedAgentId(e.target.value)}
+            aria-label="Filter by agent"
+            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 focus:border-cyan-500 focus:outline-none"
+          >
+            <option value="">All Agents</option>
+            {agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agent.name}
+              </option>
+            ))}
+          </select>
         </div>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-zinc-800 bg-zinc-900/70 text-xs uppercase tracking-wider text-zinc-400">
             <tr>
               <th className="px-4 py-3">Room</th>
+              <th className="px-4 py-3">Agent</th>
               <th className="px-4 py-3">Caller / Called</th>
               <th className="px-4 py-3">Started</th>
               <th className="px-4 py-3">Turns</th>
@@ -139,7 +161,7 @@ export function CallsPage() {
           <tbody className="divide-y divide-zinc-800/70">
             {logs.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-zinc-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">
                   No completed call logs recorded yet.
                 </td>
               </tr>
@@ -147,9 +169,8 @@ export function CallsPage() {
               logs.map((log) => {
                 const expanded = expandedLogId === log.id;
                 return (
-                  <>
+                  <Fragment key={log.id}>
                     <tr
-                      key={log.id}
                       onClick={() => setExpandedLogId(expanded ? null : log.id)}
                       className="cursor-pointer hover:bg-zinc-900/60"
                     >
@@ -164,6 +185,9 @@ export function CallsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-zinc-300">
+                        {log.agent_name || (log.agent_id ? log.agent_id.slice(0, 8) : 'Unknown')}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-300">
                         {log.caller_number || 'WebRTC'}{' '}
                         {log.called_number ? `→ ${log.called_number}` : ''}
                       </td>
@@ -175,8 +199,8 @@ export function CallsPage() {
                       </td>
                     </tr>
                     {expanded && (
-                      <tr key={`${log.id}-transcript`} className="bg-zinc-950/70">
-                        <td colSpan={4} className="px-6 py-4">
+                      <tr className="bg-zinc-950/70">
+                        <td colSpan={5} className="px-6 py-4">
                           {log.transcript?.length ? (
                             <div className="space-y-2 text-xs">
                               {log.transcript.map((turn, idx) => (
@@ -194,7 +218,7 @@ export function CallsPage() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 );
               })
             )}

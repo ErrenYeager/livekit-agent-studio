@@ -158,6 +158,12 @@ class CallLog(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     transcript: Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
 
+    agent: Mapped[Agent | None] = relationship("Agent")
+
+    @property
+    def agent_name(self) -> str | None:
+        return self.agent.name if self.agent else None
+
 
 class ProviderConfig(Base):
     """Optional UI-managed overrides for model provider endpoints and credentials."""

@@ -25,3 +25,4 @@ uploads/
 # OS / Editor
 .DS_Store
 Thumbs.db
+.agents/

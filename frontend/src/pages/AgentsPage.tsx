@@ -80,7 +80,7 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
       setAgents(agentList);
       setCatalog(cat);
       setDocuments(docList);
-      if (agentList.length > 0 && !selectedId) {
+      if (agentList.length > 0) {
         const first = agentList[0];
         setSelectedId(first.id);
         setForm({ ...first });
@@ -90,7 +90,7 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     void loadData();
@@ -105,7 +105,7 @@ export function AgentsPage({ onOpenKnowledge }: AgentsPageProps) {
 
   const startNew = () => {
     setSelectedId(null);
-    setForm(DEFAULT_PAYLOAD);
+    setForm({ ...DEFAULT_PAYLOAD, document_ids: [] });
     setSavedNotice(null);
     setError(null);
   };

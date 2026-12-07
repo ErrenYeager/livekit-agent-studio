@@ -21,6 +21,7 @@ class CallLogRead(BaseModel):
     id: UUID
     room_name: str
     agent_id: UUID | None
+    agent_name: str | None = None
     caller_number: str
     called_number: str
     sip_trunk_id: str

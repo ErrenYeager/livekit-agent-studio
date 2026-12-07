@@ -278,6 +278,7 @@ export interface CallLogEntry {
   id: string;
   room_name: string;
   agent_id: string | null;
+  agent_name: string | null;
   caller_number: string;
   called_number: string;
   sip_trunk_id: string;
@@ -307,8 +308,12 @@ export async function hangupActiveCall(roomName: string): Promise<void> {
   if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
 }
 
-export async function fetchCallLogs(limit = 50): Promise<CallLogEntry[]> {
-  const res = await fetch(`/api/calls/logs?limit=${limit}`);
+export async function fetchCallLogs(limit = 50, agentId?: string): Promise<CallLogEntry[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (agentId) {
+    params.set('agent_id', agentId);
+  }
+  const res = await fetch(`/api/calls/logs?${params.toString()}`);
   if (!res.ok) throw new Error(await parseErrorDetail(res, `HTTP ${res.status}`));
   return res.json() as Promise<CallLogEntry[]>;
 }

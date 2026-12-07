@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from google.protobuf.json_format import MessageToDict
 from livekit import api
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.db.models import CallLog
 from app.db.session import get_db
@@ -32,20 +34,28 @@ async def create_call_log(
     )
     db.add(row)
     await db.commit()
-    await db.refresh(row)
-    return row
+    result = await db.execute(
+        select(CallLog).options(selectinload(CallLog.agent)).where(CallLog.id == row.id)
+    )
+    return result.scalar_one()
 
 
 @router.get("/logs", response_model=list[CallLogRead])
 async def list_call_logs(
-    limit: int = 50, db: AsyncSession = Depends(get_db)
+    limit: int = 50,
+    agent_id: UUID | None = None,
+    db: AsyncSession = Depends(get_db),
 ) -> list[CallLog]:
-    """Return recent call logs ordered newest-first."""
-    rows = (
-        await db.execute(
-            select(CallLog).order_by(CallLog.started_at.desc()).limit(min(limit, 200))
-        )
-    ).scalars().all()
+    """Return recent call logs ordered newest-first, optionally filtered by agent."""
+    stmt = (
+        select(CallLog)
+        .options(selectinload(CallLog.agent))
+        .order_by(CallLog.started_at.desc())
+        .limit(min(limit, 200))
+    )
+    if agent_id is not None:
+        stmt = stmt.where(CallLog.agent_id == agent_id)
+    rows = (await db.execute(stmt)).scalars().all()
     return list(rows)
 
 
