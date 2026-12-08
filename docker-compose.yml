@@ -1,14 +1,14 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: livekit-ui-postgres
+    container_name: livekit-studio-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-livekit}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-livekit}
       POSTGRES_DB: ${POSTGRES_DB:-livekit_ui}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -17,6 +17,46 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: livekit-studio-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-livekit}:${POSTGRES_PASSWORD:-livekit}@postgres:5432/${POSTGRES_DB:-livekit_ui}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./worker
+    container_name: livekit-studio-worker
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      BACKEND_API_URL: http://127.0.0.1:${BACKEND_PORT:-8000}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: livekit-studio-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:
